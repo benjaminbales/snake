@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 
 private val Bg = Color(0xFF0E1A12)
 private val Board = Color(0xFF15261B)
@@ -94,6 +95,7 @@ fun SnakeScreen(game: SnakeGame, sound: Chiptune) {
     var showSettings by remember { mutableStateOf(false) }
     var buttonSize by remember { mutableStateOf(prefs.getFloat("buttonSize", 72f)) }
     var speed by remember { mutableStateOf(prefs.getFloat("speed", 1f)) }
+    var holdMs by remember { mutableStateOf(prefs.getFloat("holdMs", 0f)) }
     game.speed = speed
     sound.sfxOn = sfxOn
     sound.musicOn = musicOn
@@ -239,16 +241,16 @@ fun SnakeScreen(game: SnakeGame, sound: Chiptune) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            PadButton("▲", btn) { press(Direction.Up) }
+            PadButton("▲", btn, holdMs = holdMs.toLong()) { press(Direction.Up) }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                PadButton("◀", btn) { press(Direction.Left) }
+                PadButton("◀", btn, holdMs = holdMs.toLong()) { press(Direction.Left) }
                 PadButton(if (phase == Phase.Playing) "❚❚" else "▶", btn, small = true) {
                     buzz()
                     startOrToggle()
                 }
-                PadButton("▶", btn) { press(Direction.Right) }
+                PadButton("▶", btn, holdMs = holdMs.toLong()) { press(Direction.Right) }
             }
-            PadButton("▼", btn) { press(Direction.Down) }
+            PadButton("▼", btn, holdMs = holdMs.toLong()) { press(Direction.Down) }
         }
         Spacer(Modifier.size(4.dp))
     }
@@ -281,6 +283,12 @@ fun SnakeScreen(game: SnakeGame, sound: Chiptune) {
                     value = buttonSize,
                     range = 56f..104f,
                 ) { buttonSize = it; prefs.edit().putFloat("buttonSize", it).apply() }
+                SliderRow(
+                    label = "Press delay",
+                    valueLabel = if (holdMs < 5f) "Instant" else "${holdMs.toInt()} ms",
+                    value = holdMs,
+                    range = 0f..150f,
+                ) { holdMs = it; prefs.edit().putFloat("holdMs", it).apply() }
                 SliderRow(
                     label = "Snake speed",
                     valueLabel = when {
@@ -356,20 +364,32 @@ private fun SettingRow(label: String, checked: Boolean, onChange: (Boolean) -> U
     }
 }
 
-/** Fires the moment your finger touches it (not on release), so turns feel instant. */
+/**
+ * Fires on touch-down, not on release. With [holdMs] > 0 the finger has to stay on the button
+ * that long before it counts, so quick accidental brushes are ignored.
+ */
 @Composable
-private fun PadButton(label: String, size: Dp, small: Boolean = false, onPress: () -> Unit) {
+private fun PadButton(label: String, size: Dp, small: Boolean = false, holdMs: Long = 0, onPress: () -> Unit) {
     var down by remember { mutableStateOf(false) }
     Box(
         modifier = Modifier
             .size(size)
             .clip(RoundedCornerShape(16.dp))
             .background(if (down) ButtonDown else Button)
-            .pointerInput(Unit) {
+            .pointerInput(holdMs) {
                 detectTapGestures(onPress = {
                     down = true
-                    onPress()
-                    tryAwaitRelease()
+                    if (holdMs <= 0) {
+                        onPress()
+                        tryAwaitRelease()
+                    } else {
+                        // null = still held when the delay ran out, so it counts.
+                        val releasedEarly = withTimeoutOrNull(holdMs) { tryAwaitRelease() }
+                        if (releasedEarly == null) {
+                            onPress()
+                            tryAwaitRelease()
+                        }
+                    }
                     down = false
                 })
             },
