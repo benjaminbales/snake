@@ -18,7 +18,7 @@ enum class Phase { Ready, Playing, Paused, GameOver }
  */
 class SnakeGame(
     val cols: Int = 18,
-    val rows: Int = 28,
+    val rows: Int = 24,
     private val random: Random = Random.Default,
 ) {
     var snake: List<Cell> = emptyList(); private set
@@ -65,7 +65,10 @@ class SnakeGame(
     }
 
     /** Milliseconds between steps: starts relaxed and speeds up as you eat. */
-    val tickMillis: Long get() = (160 - score * 3).coerceAtLeast(70).toLong()
+    val tickMillis: Long get() = ((160 - score * 3).coerceAtLeast(70) / speed).toLong()
+
+    /** Speed multiplier from settings: 0.6 = relaxed, 1.0 = normal, 1.6 = fast. */
+    var speed: Float = 1f
 
     /** Advances one cell. Returns true if food was eaten this step. */
     fun step(): Boolean {
