@@ -154,8 +154,8 @@ fun SnakeScreen(game: SnakeGame) {
                         }
                     },
             ) {
-                @Suppress("UNUSED_EXPRESSION") frame // read so the canvas redraws each step
                 Canvas(modifier = Modifier.fillMaxSize()) {
+                    if (frame < 0) return@Canvas // reading frame makes the canvas redraw after each step
                     val cell = size.width / game.cols
                     val pad = cell * 0.08f
                     for (y in 0 until game.rows) for (x in 0 until game.cols) {
